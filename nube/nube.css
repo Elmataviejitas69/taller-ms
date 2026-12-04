@@ -69,3 +69,12 @@ input.falta { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220, 
 .foto-ticket-previa { display: block; max-height: 160px; margin-top: .5rem; border-radius: 8px; }
 .foto-ticket-previa[hidden] { display: none; }
 .lista-piezas li.clic { cursor: pointer; }
+
+/* Subir XML de facturas */
+.lista-xml { list-style: none; padding: 0; margin: .5rem 0; max-height: 55vh; overflow: auto; }
+.lista-xml li { padding: .6rem 0; border-bottom: 1px solid var(--borde, #e2e8f0); }
+.lista-xml select { max-width: 100%; font-size: .85rem; padding: .25rem; }
+.lista-xml label.check { display: flex; align-items: flex-start; gap: .5rem; font-weight: 400; }
+.lista-xml label.check > span { flex: 1; }
+.xml-unidad { flex-wrap: nowrap; align-items: center; margin: .35rem 0 0 1.8rem; }
+.xml-unidad select { width: auto; flex: 1; min-width: 0; }

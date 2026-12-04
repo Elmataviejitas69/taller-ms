@@ -36,7 +36,7 @@ function vistaCompras() {
 
   app.innerHTML = `
     <div class="entre"><div><h1>Compras de materiales</h1><p class="tenue" style="margin:0">Tickets de compra para control interno.</p></div>
-      ${puede('editar') ? '<button class="boton primario grande" id="nuevo-ticket">+ Registrar ticket</button>' : ''}</div>
+      <div class="fila"><button class="boton chico" data-excel>Descargar Excel</button>${puede('editar') ? '<button class="boton primario grande" id="nuevo-ticket">+ Registrar ticket</button>' : ''}</div></div>
     <div class="barra-filtros separa">
       <span class="fila"><button class="boton chico" id="mes-ant" aria-label="Mes anterior">‹</button>
         <input type="month" id="mes" value="${mes}" style="width:auto"><button class="boton chico" id="mes-sig" aria-label="Mes siguiente">›</button></span>

@@ -337,34 +337,52 @@ function textoAvance(u, avances, { todos, vin }) {
   if (cfg('telefono_taller')) l.push('', `Dudas: ${cfg('telefono_taller')}`);
   return l.join('\n');
 }
-function compartirAvance(u, avances, fotos) {
+// Mensaje corto del alta (al registrar), para el grupo de WhatsApp de la agencia.
+function textoAlta(u, { vin }) {
+  const l = [`*ALTA · ${agenciaDe(u)?.nombre || ''}${u.folio ? ' · ' + u.folio : ''}*`];
+  const v = [u.marca, u.modelo, u.anio, u.color].filter(Boolean).join(' ');
+  if (v) l.push(v);
+  if (u.placa) l.push(`Placa: ${u.placa}`);
+  if (vin && u.vin) l.push(`VIN: ${u.vin}`);
+  if (u.num_orden) l.push(`Orden: ${u.num_orden}`);
+  l.push(`Ingreso: ${fFecha(u.fecha_ingreso)}`);
+  if (u.notas) l.push(`Daños: ${u.notas}`);
+  return l.join('\n');
+}
+function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}) {
   const ag = agenciaDe(u);
+  if (alta) fotos = archivos.map((b, i) => ({ blob: b, url: URL.createObjectURL(b), i }));
   const puedeArchivos = !!navigator.canShare?.({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
-  const m = abrirModal(`<h2>Compartir avance</h2>
-    <div class="fila"><label class="check"><input type="checkbox" id="c-todos"> Incluir todos los avances</label>
-      <label class="check"><input type="checkbox" id="c-vin" checked> Incluir VIN</label></div>
+  const m = abrirModal(`<h2>${alta ? 'Enviar alta a WhatsApp' : 'Compartir avance'}</h2>
+    <div class="fila">${alta ? '' : '<label class="check"><input type="checkbox" id="c-todos"> Incluir todos los avances</label>'}
+      <label class="check"><input type="checkbox" id="c-vin" ${alta ? '' : 'checked'}> Incluir VIN</label></div>
     ${fotos.length ? `<div class="separa"><b>Fotos</b> <span class="tenue chica">(toca para quitar o agregar)</span>
-      <div class="galeria-wa">${fotos.map((x, i) => `<label class="foto-wa"><input type="checkbox" data-fwa="${i}" ${i < 6 ? 'checked' : ''}><img data-foto="${x.id}" alt=""></label>`).join('')}</div></div>` : ''}
+      <div class="galeria-wa">${fotos.map((x, i) => `<label class="foto-wa"><input type="checkbox" data-fwa="${i}" ${alta || i < 6 ? 'checked' : ''}>${alta ? `<img src="${x.url}" alt="">` : `<img data-foto="${x.id}" alt="">`}</label>`).join('')}</div></div>` : ''}
     ${fotos.length && !puedeArchivos ? '<div class="alerta separa">Desde aquí solo se manda el texto. Para mandar también las fotos abre la app en el celular con la dirección https.</div>' : ''}
     <label class="separa">Mensaje (puedes editarlo)<textarea id="c-texto" class="mensaje-compartir"></textarea></label>
     <div class="rejilla separa">
-      <label>WhatsApp (número)<input id="c-wa" type="tel" placeholder="Ej. 8112345678" value="${esc(ag?.whatsapp || '')}"></label>
-      <label>Correo<input id="c-correo" type="email" placeholder="correo@agencia.com" value="${esc(ag?.correo || '')}"></label></div>
+      <label>WhatsApp (número)<input id="c-wa" type="tel" placeholder="Ej. 8112345678" value="${alta ? '' : esc(ag?.whatsapp || '')}"></label>
+      <label ${alta ? 'hidden' : ''}>Correo<input id="c-correo" type="email" placeholder="correo@agencia.com" value="${esc(ag?.correo || '')}"></label></div>
     <p class="tenue chica">Si dejas el número vacío, WhatsApp te deja elegir el contacto o grupo. El número y correo de cada agencia se ponen en Configuración → Agencias.</p>
     <div class="fila fin separa">
       <button class="boton" id="c-copiar">Copiar</button>
-      <button class="boton" id="c-mail">Correo</button>
+      ${alta ? '<button class="boton" id="c-cerrar">Ahora no</button>' : '<button class="boton" id="c-mail">Correo</button>'}
       <button class="boton ${puedeArchivos && fotos.length ? '' : 'verde'}" id="c-whats">${puedeArchivos && fotos.length ? 'Solo texto' : 'Abrir WhatsApp'}</button>
       ${puedeArchivos ? '<button class="boton verde" id="c-compartir">Enviar con fotos</button>' : ''}</div>`);
   activarFotos(m);
   const ta = $('#c-texto', m);
-  const generar = () => (ta.value = textoAvance(u, avances, { todos: $('#c-todos', m).checked, vin: $('#c-vin', m).checked }));
+  const generar = () => (ta.value = alta ? textoAlta(u, { vin: $('#c-vin', m).checked }) : textoAvance(u, avances, { todos: $('#c-todos', m).checked, vin: $('#c-vin', m).checked }));
   generar();
-  $('#c-todos', m).onchange = generar;
+  if ($('#c-todos', m)) $('#c-todos', m).onchange = generar;
+  if (alta) {
+    $('#c-cerrar', m).onclick = cerrarModal;
+    m.addEventListener('close', () => fotos.forEach((x) => URL.revokeObjectURL(x.url)), { once: true });
+  }
   $('#c-vin', m).onchange = generar;
   // Las fotos se preparan al abrir, para que el menú de compartir salga al primer toque.
   const listas = new Map();
   const cargar = (i) => {
+    if (alta) return Promise.resolve(new File([fotos[i].blob], `foto${i + 1}.jpg`, { type: 'image/jpeg' }));
     if (!listas.has(i)) listas.set(i, urlFoto(fotos[i].id).then((url) => url && fetch(url).then((r) => r.blob()))
       .then((b) => (b ? new File([b], `foto${i + 1}.jpg`, { type: b.type || 'image/jpeg' }) : null)).catch(() => null));
     return listas.get(i);
@@ -391,7 +409,7 @@ function compartirAvance(u, avances, fotos) {
     if (num.length === 10) num = '52' + num;
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(ta.value)}`, '_blank', 'noopener');
   };
-  $('#c-mail', m).onclick = () => {
+  if ($('#c-mail', m)) $('#c-mail', m).onclick = () => {
     const asunto = `Avance ${ag?.nombre || ''} ${u.folio || ''} ${u.modelo || ''} ${u.placa || ''}`.replace(/\s+/g, ' ').trim();
     location.href = `mailto:${encodeURIComponent($('#c-correo', m).value.trim())}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(ta.value.replace(/\*/g, ''))}`;
   };
@@ -490,9 +508,12 @@ function vistaNueva() {
       <label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id)}</select></label>
       <label class="ancho">Daños / notas<textarea name="notas"></textarea></label>
       <label class="ancho">Fotos<input type="file" name="fotos" accept="image/*" multiple></label>
-      <div class="fila fin ancho"><button class="boton primario grande">Guardar ingreso</button></div>
+      <div class="fila fin ancho"><label class="check"><input type="checkbox" id="enviar-wa"> Enviar alta a WhatsApp al guardar</label>
+        <button class="boton primario grande">Guardar ingreso</button></div>
     </form>`;
   const f = $('#f-nueva');
+  $('#enviar-wa').checked = localStorage.getItem('enviar_wa_alta') !== '0';
+  $('#enviar-wa').addEventListener('change', (e) => localStorage.setItem('enviar_wa_alta', e.target.checked ? '1' : '0'));
   $('#fichas').addEventListener('click', (e) => {
     const b = e.target.closest('.ficha-agencia');
     if (!b) return;
@@ -544,8 +565,15 @@ function vistaNueva() {
     try {
       await guardar('unidades', u, 'nuevo');
       await registrarAvance(u, u.estatus_id, u.fecha_ingreso, 'Ingreso');
-      for (const a of f.fotos.files) await guardarFoto(u.id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg');
+      const reducidas = [];
+      for (const a of f.fotos.files) {
+        const b = await reducirImagen(a);
+        reducidas.push(b);
+        await guardarFoto(u.id, b, a.name.replace(/\.\w+$/, '') + '.jpg');
+      }
       aviso(navigator.onLine ? 'Ingreso registrado.' : 'Ingreso guardado en el teléfono. Se sube cuando haya internet.', 'ok');
+      // La ventana del alta se abre ya en la pantalla de la unidad (al cambiar de pantalla se cierran las ventanas).
+      if ($('#enviar-wa').checked) window.addEventListener('hashchange', () => compartirAvance(u, [], [], { alta: true, archivos: reducidas }), { once: true });
       location.hash = `#/unidad/${u.id}`;
     } catch (e) { aviso(e.message, 'roja'); delete f.dataset.guardando; $$('button', f).forEach((b) => (b.disabled = false)); }
   });
@@ -581,7 +609,7 @@ function confirmarIngreso(u, nFotos, repetida) {
 // ================= UNIDADES (búsqueda) =================
 function vistaUnidades() {
   const p = new URLSearchParams(location.hash.split('?')[1] || '');
-  app.innerHTML = `<h1>Unidades</h1>
+  app.innerHTML = `<div class="entre"><h1>Unidades</h1><button class="boton chico" data-excel>Descargar Excel</button></div>
     <div class="barra-filtros">
       <input type="search" id="u-buscar" placeholder="Buscar placa, folio, VIN, modelo, cliente…" value="${esc(p.get('q') || '')}">
       <select id="u-agencia"><option value="">Todas las agencias</option>${opcionesAgencias()}</select>
@@ -618,7 +646,7 @@ function vistaCobranza() {
   const vencido = filas.filter((x) => x.t && x.t < hoyISO()).reduce((s, x) => s + Number(x.f.total || 0), 0);
   const porAgencia = {};
   for (const x of filas) { const n = agenciaDe(x.u)?.nombre || 'Sin agencia'; porAgencia[n] = (porAgencia[n] || 0) + Number(x.f.total || 0); }
-  app.innerHTML = `<h1>Facturación y pagos</h1>
+  app.innerHTML = `<div class="entre"><h1>Facturación y pagos</h1><div class="fila">${yo.rol === 'admin' ? '<button class="boton chico" data-xml>Subir XML de facturas</button>' : ''}<button class="boton chico" data-excel>Descargar Excel</button></div></div>
     <div class="tarjetas separa">
       <div class="tarjeta"><div class="cifra">${fDinero(total)}</div><div class="etiqueta">Por cobrar (${filas.length})</div></div>
       <div class="tarjeta"><div class="cifra">${fDinero(vencido)}</div><div class="etiqueta">Vencido</div></div>

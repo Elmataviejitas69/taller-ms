@@ -400,6 +400,13 @@ window.addEventListener('hashchange', () => {
   navegar();
   if (!sinMovimiento.matches && app.animate) app.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' });
 });
+// Botones que aparecen en varias pantallas: Excel y subir XML de facturas.
+app.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-excel], [data-xml]');
+  if (!b) return;
+  if (b.hasAttribute('data-excel')) exportarExcel(b);
+  else subirXmlFacturas();
+});
 // Al terminar de sincronizar, se refresca la pantalla (si no hay una ventana abierta).
 let ultimaPintada = null;
 alCambiarSync.add((e) => {
