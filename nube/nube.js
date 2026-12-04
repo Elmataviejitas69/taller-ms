@@ -225,10 +225,12 @@ async function pantallaAdmin() {
     ${google && MENSAJES_GOOGLE[google] ? `<p class="alerta ${MENSAJES_GOOGLE[google][0]} separa">${esc(MENSAJES_GOOGLE[google][1])}</p>` : ''}
     <div id="avisos"></div>
     <section class="panel separa" id="p-google"><h2>Google Drive (fotos)</h2><p class="tenue">Revisando…</p></section>
+    <section class="panel" id="p-respaldo"><h2>Respaldo semanal</h2><p class="tenue">Revisando…</p></section>
     <section class="panel" id="p-usuarios"><h2>Usuarios</h2><p class="tenue">Cargando…</p></section>
     <section class="panel" id="p-bitacora"><h2>Bitácora de cambios</h2><p class="tenue">Cargando…</p></section>`;
   pintarAvisos();
   pintarGoogle();
+  pintarRespaldo();
   pintarUsuarios();
   pintarBitacora();
 }
@@ -238,6 +240,34 @@ async function pintarAvisos() {
     const lista = await rest('/avisos?resuelto=eq.false&order=creado_en.desc&select=id,tipo,mensaje,creado_en');
     document.getElementById('avisos').innerHTML = lista.map((a) => `<p class="alerta roja separa"><strong>Aviso:</strong> ${esc(a.mensaje)} <span class="tenue">(${fechaHora(a.creado_en)})</span></p>`).join('');
   } catch { /* sin avisos */ }
+}
+
+// Respaldo semanal a Drive: cuándo fue el último y botón para hacer uno al momento.
+async function pintarRespaldo() {
+  const p = document.getElementById('p-respaldo');
+  if (!p) return;
+  let e;
+  try { e = await funcion('respaldo', { accion: 'estado' }); } catch (err) {
+    p.innerHTML = `<h2>Respaldo semanal</h2><p class="alerta roja">${esc(/preparar/.test(err.message) ? 'Falta activar el respaldo: pega supabase/004_respaldo.sql en Supabase → SQL Editor → Run.' : 'No se pudo revisar: ' + err.message)}</p>`;
+    return;
+  }
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  p.innerHTML = `<h2>Respaldo semanal</h2>
+    <p class="tenue chica">Cada domingo a las 3 a. m. se guarda una copia de toda la información (sin las fotos, que ya están en Drive) en tu Drive, carpeta privada "Taller MS - respaldos". Se guardan las últimas ${e.guardar}.</p>
+    <dl class="datos">
+      <div><dt>Programado</dt><dd>${e.programado ? 'Sí, cada domingo' : '<span class="pastilla venc">No</span>'}</dd></div>
+      <div><dt>Último respaldo</dt><dd>${e.ultimo ? `${fechaHora(e.ultimo)} · ${kb(e.tamano || 0)}` : 'Todavía ninguno'}</dd></div>
+      ${e.error ? `<div><dt>Último error</dt><dd class="rojo">${esc(e.error)}</dd></div>` : ''}
+    </dl>
+    <button class="boton separa" id="respaldar">Respaldar ahora</button>`;
+  p.querySelector('#respaldar').addEventListener('click', async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = 'Respaldando…';
+    try {
+      const r = await funcion('respaldo', { accion: 'ahora' });
+      aviso(`Respaldo guardado en Drive (${kb(r.tamano)}).`, 'ok');
+    } catch (err) { aviso('No se pudo respaldar: ' + err.message, 'roja'); }
+    pintarRespaldo();
+  });
 }
 
 async function pintarGoogle() {
