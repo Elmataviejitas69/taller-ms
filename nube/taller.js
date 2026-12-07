@@ -70,6 +70,24 @@ function abrirModal(html) {
 }
 const cerrarModal = () => { if (modal().open) modal().close(); };
 
+// Visor de foto a pantalla completa. Va en su propia ventana, encima de la que esté abierta (p. ej. el ticket),
+// así al cerrarlo (← , ✕, tocar fuera de la foto o Esc) se regresa a donde estabas.
+function verFotoGrande(url) {
+  if (!url) return;
+  let v = document.getElementById('visor');
+  if (!v) {
+    v = Object.assign(document.createElement('dialog'), { id: 'visor' });
+    v.innerHTML = `<div class="visor-barra">
+        <button type="button" class="visor-btn" data-cerrar aria-label="Regresar">← Regresar</button>
+        <button type="button" class="visor-btn" data-cerrar aria-label="Cerrar">✕</button></div>
+      <img alt="Foto">`;
+    v.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]') || e.target === v) v.close(); });
+    document.body.appendChild(v);
+  }
+  $('img', v).src = url;
+  if (!v.open) v.showModal();
+}
+
 async function reducirImagen(archivo, max = 1600, calidad = 0.82) {
   const img = await createImageBitmap(archivo, { imageOrientation: 'from-image' }).catch(() => null);
   if (!img) throw new Error(`No se pudo leer ${archivo.name}. Usa JPG o PNG.`);

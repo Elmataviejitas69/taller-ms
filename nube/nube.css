@@ -68,6 +68,14 @@ input.falta { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220, 
 .resultados-u button { text-align: left; border: 1px solid var(--borde); border-radius: 8px; background: #fff; padding: .5rem .6rem; font: inherit; cursor: pointer; }
 .foto-ticket-previa { display: block; max-height: 160px; margin-top: .5rem; border-radius: 8px; }
 .foto-ticket-previa[hidden] { display: none; }
+.foto-ticket-previa { cursor: zoom-in; }
+/* Visor de foto a pantalla completa */
+#visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); }
+#visor[open] { display: flex; flex-direction: column; }
+#visor::backdrop { background: rgba(0, 0, 0, .6); }
+#visor .visor-barra { display: flex; justify-content: space-between; padding: .6rem; }
+#visor .visor-btn { font: inherit; font-size: 1.1rem; color: #fff; background: rgba(255, 255, 255, .15); border: 0; border-radius: 999px; padding: .55rem 1rem; cursor: pointer; }
+#visor img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
 .lista-piezas li.clic { cursor: pointer; }
 
 /* Subir XML de facturas */

@@ -126,6 +126,7 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
         <div class="fila separa">
           ${editable ? `<label class="boton">Tomar foto<input type="file" accept="image/*" capture="environment" hidden class="foto-ticket"></label>
           <label class="boton">Elegir archivo<input type="file" accept="image/*" hidden class="foto-ticket"></label>` : ''}
+          <button type="button" class="boton" id="ver-foto" hidden>🔍 Ver foto grande</button>
           <span id="foto-estado" class="tenue">${tieneFoto ? `${editable ? '<a href="#" id="quitar-foto">Quitar foto</a>' : ''}` : (editable ? '' : 'Sin foto')}</span>
         </div>
         <img id="foto-previa" alt="Foto del ticket" class="foto-ticket-previa" hidden>
@@ -141,7 +142,16 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
     </form>`);
   const f = $('#f-ticket', m);
   const previa = $('#foto-previa', m);
-  if (tieneFoto) urlFoto(t.id, 'ticket').then((url) => { if (url && !imagen && !quitarFoto) { previa.src = url; previa.hidden = false; } });
+  const verBtn = $('#ver-foto', m);
+  const mostrarPrevia = (url) => { previa.src = url; previa.hidden = false; verBtn.hidden = false; };
+  if (tieneFoto) urlFoto(t.id, 'ticket').then((url) => {
+    if (imagen || quitarFoto) return;
+    if (url) mostrarPrevia(url);
+    else $('#foto-estado', m).insertAdjacentText('afterbegin', navigator.onLine ? 'No se pudo cargar la foto. ' : 'Sin conexión: la foto se verá cuando haya internet. ');
+  });
+  // Tocar la foto (o el botón) la abre en grande; se cierra con la ✕ o la flecha.
+  previa.addEventListener('click', () => verFotoGrande(previa.src));
+  verBtn.onclick = () => verFotoGrande(previa.src);
   if (!t) setTimeout(() => f.total.focus(), 50);
   if (!editable) return;
   $('#cancelar', m).onclick = cerrarModal;
@@ -173,13 +183,13 @@ async function editarTicket(t, { unidad = null, alGuardar } = {}) {
     try {
       imagen = await reducirImagen(a, 1800, 0.8);
       quitarFoto = false;
-      previa.src = URL.createObjectURL(imagen); previa.hidden = false;
+      mostrarPrevia(URL.createObjectURL(imagen));
       $('#foto-estado', m).textContent = 'Foto lista';
     } catch (err) { aviso(err.message, 'roja'); }
   }));
   $('#quitar-foto', m)?.addEventListener('click', (e) => {
     e.preventDefault();
-    quitarFoto = true; imagen = null; previa.hidden = true;
+    quitarFoto = true; imagen = null; previa.hidden = true; verBtn.hidden = true;
     $('#foto-estado', m).textContent = 'Se quitará la foto al guardar';
   });
 
