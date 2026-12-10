@@ -465,8 +465,31 @@ document.addEventListener('click', (e) => {
   if (a && pila.length > 1) { e.preventDefault(); history.back(); }
 });
 // Celular: al abrir el teclado, el campo se acomoda a media pantalla en vez de que todo brinque.
-// Pantalla fija: el iPhone ignora "user-scalable=no", así que el pellizco se bloquea aquí.
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// Pantalla fija en celulares y tablets. Pero si el navegador está en "Sitio de escritorio"
+// (pasa en tablets Android/Huawei), la página se dibuja más ancha que la pantalla: fijarla la cortaría
+// a la derecha, así que en ese caso se deja el zoom libre y se avisa cómo quitar ese modo.
+(() => {
+  if (!(navigator.maxTouchPoints > 0)) return; // PC con mouse: nada cambia
+  const vertical = matchMedia('(orientation: portrait)').matches;
+  const anchoPantalla = vertical ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  // Dos señales: la página es más ancha que la pantalla, o una tablet Android que se presenta como PC Linux.
+  const comoPC = /X11|Linux x86_64/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  const modoEscritorio = document.documentElement.clientWidth > anchoPantalla + 20 || comoPC;
+  if (!modoEscritorio) {
+    const meta = document.querySelector('meta[name=viewport]');
+    meta.content = meta.content.replace('initial-scale=1,', 'initial-scale=1, maximum-scale=1, user-scalable=no,');
+    // El iPhone ignora "user-scalable=no", así que el pellizco se bloquea aquí.
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    return;
+  }
+  const a = document.createElement('div');
+  a.className = 'alerta aviso-escritorio';
+  a.innerHTML = '<b>El navegador está en "Sitio de escritorio"</b> y por eso la app se ve chica, cortada o con zoom. ' +
+    'Abre el menú del navegador (⋮ o ☰) y quita la palomita de <b>"Sitio de escritorio"</b> (puede decir <b>"Versión de escritorio"</b> o <b>"Modo escritorio"</b>) y vuelve a abrir la app. ' +
+    '<button type="button" class="boton chico">Entendido</button>';
+  a.querySelector('button').onclick = () => a.remove();
+  document.querySelector('header').after(a);
+})();
 if (matchMedia('(pointer: coarse)').matches) {
   document.addEventListener('focusin', (e) => {
     const t = e.target;

@@ -82,6 +82,15 @@ html { touch-action: manipulation; }
 @media (max-width: 860px), (pointer: coarse) {
   input, select, textarea, .filtros .buscar input, .lista-piezas li select, .lista-xml select { font-size: 16px !important; }
 }
+/* Tablets acostadas y pantallas medianas: las 7 opciones del menú no caben junto al nombre y
+   "Cerrar sesión", así que el menú baja a su propio renglón (se desliza de lado si aún no cabe). */
+@media (max-width: 1260px) {
+  .barra { flex-wrap: wrap; }
+  #menu { order: 5; flex-basis: 100%; min-width: 0; overflow-x: auto; }
+  #menu a { white-space: nowrap; }
+}
+.aviso-escritorio { margin: .6rem; font-size: 1rem; }
+.aviso-escritorio button { margin-left: .5rem; }
 /* Visor de foto a pantalla completa */
 #visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); }
 #visor[open] { display: flex; flex-direction: column; }
