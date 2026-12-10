@@ -77,8 +77,10 @@ input.falta { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220, 
 /* Celular: que no se acerque solo. Con letra menor a 16px el teléfono hace zoom al tocar un campo,
    y el doble toque también acercaba la pantalla. */
 html { touch-action: manipulation; }
-@media (max-width: 860px) {
-  input, select, textarea, .filtros .buscar input, .lista-piezas li select, .lista-xml select { font-size: 16px; }
+/* En celulares y tablets (pantalla táctil, de cualquier ancho) los campos van a 16px:
+   con menos, Android/iPhone acercan la pantalla al tocarlos. */
+@media (max-width: 860px), (pointer: coarse) {
+  input, select, textarea, .filtros .buscar input, .lista-piezas li select, .lista-xml select { font-size: 16px !important; }
 }
 /* Visor de foto a pantalla completa */
 #visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); }

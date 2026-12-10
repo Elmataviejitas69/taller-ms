@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra sin internet (y sin la laptop encendida).
 // Solo guarda los archivos de la app; los datos viven en IndexedDB y nunca pasan por aquí.
-const CACHE = 'taller-nube-v11';
+const CACHE = 'taller-nube-v12';
 const ARCHIVOS = ['index.html', 'config.js', 'local.js', 'taller.js', 'ajustes.js', 'particulares.js', 'compras.js', 'excel.js', 'facturas-xml.js', 'nube.js', 'nube.css', 'manifest.webmanifest',
   '../estilos.css', '../icono.svg', '../formato/diagrama.png'];
 const esDeLaApp = (url) => ARCHIVOS.some((a) => url.pathname.endsWith(a.replace('../', '/'))) || url.pathname.endsWith('/nube/');

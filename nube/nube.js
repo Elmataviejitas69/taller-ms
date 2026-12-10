@@ -465,6 +465,8 @@ document.addEventListener('click', (e) => {
   if (a && pila.length > 1) { e.preventDefault(); history.back(); }
 });
 // Celular: al abrir el teclado, el campo se acomoda a media pantalla en vez de que todo brinque.
+// Pantalla fija: el iPhone ignora "user-scalable=no", así que el pellizco se bloquea aquí.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
 if (matchMedia('(pointer: coarse)').matches) {
   document.addEventListener('focusin', (e) => {
     const t = e.target;
