@@ -472,6 +472,17 @@ function textoAlta(u, { vin }) {
   if (u.notas) l.push(`Daños: ${u.notas}`);
   return l.join('\n');
 }
+// Abre WhatsApp con el texto. En Android (Huawei incluido) se pide directo a la app con un "intent";
+// si no está instalada, el navegador cae a la página de WhatsApp. En PC/iPhone sigue igual que antes.
+function abrirWhatsApp(num, texto) {
+  const q = (num ? `phone=${num}&` : '') + `text=${encodeURIComponent(texto)}`;
+  const web = `https://api.whatsapp.com/send?${q}`;
+  if (/Android/i.test(navigator.userAgent)) {
+    location.href = `intent://send?${q}#Intent;scheme=whatsapp;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+    return;
+  }
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+}
 function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}) {
   const ag = agenciaDe(u);
   if (alta) fotos = archivos.map((b, i) => ({ blob: b, url: URL.createObjectURL(b), i }));
@@ -506,20 +517,41 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
   const listas = new Map();
   const cargar = (i) => {
     if (alta) return Promise.resolve(new File([fotos[i].blob], `foto${i + 1}.jpg`, { type: 'image/jpeg' }));
-    if (!listas.has(i)) listas.set(i, urlFoto(fotos[i].id).then((url) => url && fetch(url).then((r) => r.blob()))
-      .then((b) => (b ? new File([b], `foto${i + 1}.jpg`, { type: b.type || 'image/jpeg' }) : null)).catch(() => null));
+    // Con tope de 25 s: si una foto no baja (mala señal), se manda sin ella en vez de quedarse trabado.
+    if (!listas.has(i)) listas.set(i, Promise.race([
+      urlFoto(fotos[i].id).then((url) => url && fetch(url).then((r) => r.blob()))
+        .then((b) => (b ? new File([b], `foto${i + 1}.jpg`, { type: b.type || 'image/jpeg' }) : null)).catch(() => null),
+      new Promise((ok) => setTimeout(() => ok(null), 25000)),
+    ]));
     return listas.get(i);
   };
-  if (puedeArchivos) $$('[data-fwa]', m).forEach((x) => x.checked && cargar(+x.dataset.fwa));
-  m.addEventListener('change', (e) => { if (puedeArchivos && e.target.matches('[data-fwa]') && e.target.checked) cargar(+e.target.dataset.fwa); });
-  $('#c-compartir', m)?.addEventListener('click', async (ev) => {
-    const files = (await Promise.all($$('[data-fwa]', m).filter((x) => x.checked).map((x) => cargar(+x.dataset.fwa)))).filter(Boolean);
+  const btnComp = $('#c-compartir', m);
+  const elegidas = () => $$('[data-fwa]', m).filter((x) => x.checked).map((x) => cargar(+x.dataset.fwa));
+  // El botón espera a que las fotos estén listas: así el menú se abre al instante del toque
+  // (en Android, si pasa mucho entre el toque y el menú, el sistema lo bloquea y parece trabado).
+  let turno = 0;
+  const preparar = async () => {
+    if (!btnComp) return;
+    const yo = ++turno;
+    btnComp.disabled = true; btnComp.textContent = 'Preparando fotos…';
+    await Promise.all(elegidas());
+    if (yo === turno) { btnComp.disabled = false; btnComp.textContent = 'Enviar con fotos'; }
+  };
+  if (puedeArchivos) preparar();
+  m.addEventListener('change', (e) => { if (puedeArchivos && e.target.matches('[data-fwa]')) preparar(); });
+  btnComp?.addEventListener('click', async (ev) => {
+    const files = (await Promise.all(elegidas())).filter(Boolean);
+    const datos = { text: ta.value, ...(files.length ? { files } : {}) };
+    if (files.length && navigator.canShare && !navigator.canShare(datos)) {
+      aviso('Este equipo no deja mandar esas fotos juntas. Quita algunas o usa "Solo texto".', 'roja');
+      return;
+    }
     try {
-      await navigator.share({ text: ta.value, ...(files.length ? { files } : {}) });
+      await navigator.share(datos);
       cerrarModal();
     } catch (err) {
       if (err.name === 'AbortError') return; // cerró el menú
-      if (err.name === 'NotAllowedError') { ev.target.textContent = 'Toca otra vez para enviar'; return; } // tardaron las fotos
+      if (err.name === 'NotAllowedError') { ev.target.textContent = 'Toca otra vez para enviar'; return; }
       aviso('No se pudo abrir el menú de compartir: ' + err.message, 'roja');
     }
   });
@@ -530,7 +562,7 @@ function compartirAvance(u, avances, fotos, { alta = false, archivos = [] } = {}
   $('#c-whats', m).onclick = () => {
     let num = $('#c-wa', m).value.replace(/\D/g, '');
     if (num.length === 10) num = '52' + num;
-    window.open(`https://wa.me/${num}?text=${encodeURIComponent(ta.value)}`, '_blank', 'noopener');
+    abrirWhatsApp(num, ta.value);
   };
   if ($('#c-mail', m)) $('#c-mail', m).onclick = () => {
     const asunto = `Avance ${ag?.nombre || ''} ${u.folio || ''} ${u.modelo || ''} ${u.placa || ''}`.replace(/\s+/g, ' ').trim();
