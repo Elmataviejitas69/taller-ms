@@ -40,22 +40,79 @@ function etapaDeFoto(x, u) {
 
 // Selector para juntar varias fotos antes de guardar: "Tomar foto" se puede tocar una y otra vez
 // (en el celular abre la cámara cada vez) y "Elegir de galería" permite varias de golpe. Cada una se puede quitar.
+// Cámara dentro de la app: se toman todas las fotos seguidas (botón redondo) y al final "Listo".
+// Regresa los archivos, [] si se canceló, o null si el teléfono no dejó abrir la cámara.
+async function tomarFotosSeguidas() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+  } catch { return null; }
+  return new Promise((listo) => {
+    const fotos = [];
+    const d = Object.assign(document.createElement('dialog'), { id: 'camara' });
+    d.innerHTML = `<video playsinline muted autoplay></video>
+      <div class="cam-tira"></div>
+      <div class="cam-barra"><button type="button" class="visor-btn" data-cancelar>✕ Cancelar</button>
+        <button type="button" class="cam-disparo" aria-label="Tomar foto"></button>
+        <button type="button" class="visor-btn cam-listo" data-listo>Listo (0)</button></div>`;
+    document.body.appendChild(d);
+    const video = $('video', d);
+    video.srcObject = stream;
+    const pintar = () => {
+      $('.cam-tira', d).innerHTML = fotos.map((f, i) => `<img src="${f.url}" alt="Foto ${i + 1}">`).join('');
+      $('.cam-tira', d).scrollLeft = 1e6;
+      $('[data-listo]', d).textContent = `Listo (${fotos.length})`;
+    };
+    const cerrar = (archivos) => {
+      stream.getTracks().forEach((t) => t.stop());
+      fotos.forEach((f) => URL.revokeObjectURL(f.url));
+      d.remove();
+      listo(archivos);
+    };
+    $('.cam-disparo', d).onclick = async () => {
+      if (!video.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+      if (!b) return;
+      fotos.push({ archivo: new File([b], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(b) });
+      d.classList.remove('destello'); void d.offsetWidth; d.classList.add('destello');
+      pintar();
+    };
+    const cancelar = () => { if (!fotos.length || confirm(`¿Descartar ${fotos.length} foto${fotos.length === 1 ? '' : 's'}?`)) cerrar([]); };
+    $('[data-cancelar]', d).onclick = cancelar;
+    d.addEventListener('cancel', (e) => { e.preventDefault(); cancelar(); });
+    $('[data-listo]', d).onclick = () => cerrar(fotos.map((f) => f.archivo));
+    d.showModal();
+  });
+}
+// Abre la cámara de fotos seguidas; si no se puede (permiso negado o teléfono viejo) usa la cámara normal, una a la vez.
+let camaraNegada = false;
+function abrirCamara(respaldo, alTener) {
+  if (camaraNegada || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { respaldo.click(); return; }
+  tomarFotosSeguidas().then((r) => {
+    if (r === null) {
+      camaraNegada = true;
+      aviso('No se pudo abrir la cámara de fotos seguidas (revisa el permiso de cámara). Toca otra vez para usar la cámara normal.', 'roja');
+    } else if (r.length) alTener(r);
+  });
+}
+
 function selectorFotos(caja) {
   const lista = [];
   caja.innerHTML = `<div class="fila">
-      <label class="boton">📷 Tomar foto<input type="file" accept="image/*" capture="environment" hidden></label>
+      <button type="button" class="boton" data-camara>📷 Tomar fotos</button><input type="file" accept="image/*" capture="environment" hidden>
       <label class="boton">🖼️ Elegir de galería<input type="file" accept="image/*" multiple hidden></label>
       <span class="tenue chica" data-cuenta></span></div>
     <div class="fotos-nuevas"></div>`;
   const pintar = () => {
     $('.fotos-nuevas', caja).innerHTML = lista.map((x, i) => `<div class="foto-nueva"><img src="${x.url}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto">✕</button></div>`).join('');
-    $('[data-cuenta]', caja).textContent = lista.length ? `${lista.length} foto${lista.length === 1 ? '' : 's'}` : 'Puedes tomar varias, una tras otra.';
+    $('[data-cuenta]', caja).textContent = lista.length ? `${lista.length} foto${lista.length === 1 ? '' : 's'}` : 'Puedes tomar varias seguidas.';
   };
-  $$('input', caja).forEach((inp) => inp.addEventListener('change', () => {
-    for (const a of inp.files) lista.push({ archivo: a, url: URL.createObjectURL(a) });
-    inp.value = '';
-    pintar();
-  }));
+  const agregar = (archivos) => { for (const a of archivos) lista.push({ archivo: a, url: URL.createObjectURL(a) }); pintar(); };
+  $$('input', caja).forEach((inp) => inp.addEventListener('change', () => { agregar([...inp.files]); inp.value = ''; }));
+  $('[data-camara]', caja).addEventListener('click', () => abrirCamara($('input[capture]', caja), agregar));
   caja.addEventListener('click', (e) => {
     const b = e.target.closest('[data-quitar]');
     if (!b) return;
@@ -238,8 +295,10 @@ function vistaTaller() {
     const t = e.target.closest('.tarjeta-u');
     if (t) location.hash = `#/unidad/${t.dataset.id}`;
   });
-  $('#t-buscar').addEventListener('input', pintar);
-  $('#t-agencia').addEventListener('change', pintar);
+  // Los filtros quedan en la dirección: al regresar de una unidad se conservan.
+  const recordar = () => ponerEnUrl('#/', { vista: vista === 'tiempo' ? 'tiempo' : '', q: $('#t-buscar').value.trim(), agencia: $('#t-agencia').value });
+  $('#t-buscar').addEventListener('input', () => { pintar(); recordar(); });
+  $('#t-agencia').addEventListener('change', () => { pintar(); recordar(); });
   pintar();
   return pintar; // se vuelve a pintar al terminar una sincronización
 }
@@ -267,7 +326,7 @@ function vistaUnidad(id) {
   const fotos = fotosDe(id);
   const dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '');
   app.innerHTML = `
-    <a href="#/" class="tenue">← Taller</a>
+    <a href="#/" class="tenue" data-atras>← Regresar</a>
     ${u.archivada ? '<p class="alerta separa">Unidad archivada: no aparece en el taller, pero su facturación sigue vigente.</p>' : ''}
     <div class="entre separa">
       <div><h1><span class="mono">${esc(u.folio || 'Sin folio')}</span> · ${esc(ag?.nombre || '')}${pendiente(u)}</h1>
@@ -290,7 +349,7 @@ function vistaUnidad(id) {
         ${ETAPAS_FOTO.map(([k, titulo]) => {
           const l = fotos.filter((x) => etapaDeFoto(x, u) === k);
           return `<section class="panel"><div class="entre"><h2>${titulo} (${l.length})</h2>
-            ${puede('editar') ? `<div class="fila"><label class="boton chico">📷 Tomar<input type="file" data-etapa="${k}" accept="image/*" capture="environment" hidden></label>
+            ${puede('editar') ? `<div class="fila"><button type="button" class="boton chico" data-camara="${k}">📷 Tomar</button><input type="file" data-etapa="${k}" accept="image/*" capture="environment" hidden>
               <label class="boton chico">🖼️ Galería<input type="file" data-etapa="${k}" accept="image/*" multiple hidden></label></div>` : ''}</div>
             ${l.length ? `<div class="galeria">${l.map((x) => `<a href="#" data-ver="${x.id}"><img data-foto="${x.id}" alt="Foto"></a>`).join('')}</div>` : '<p class="tenue">Sin fotos.</p>'}</section>`;
         }).join('')}
@@ -322,15 +381,17 @@ function vistaUnidad(id) {
     aviso(u.archivada ? 'Unidad de regreso en el taller.' : 'Unidad archivada.', 'ok');
     repintar();
   });
-  $$('[data-etapa]', app).forEach((inp) => inp.addEventListener('change', async (ev) => {
-    const archivos = [...ev.target.files];
+  const guardarEnEtapa = async (etapa, archivos) => {
     if (!archivos.length) return;
     for (const a of archivos) {
-      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', inp.dataset.etapa); } catch (e) { aviso(e.message, 'roja'); }
+      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', etapa); } catch (e) { aviso(e.message, 'roja'); }
     }
     aviso(navigator.onLine ? 'Fotos guardadas; subiendo a Drive…' : 'Fotos guardadas en el teléfono. Se suben cuando haya internet.', 'ok');
     repintar();
-  }));
+  };
+  $$('[data-etapa]', app).forEach((inp) => inp.addEventListener('change', (ev) => guardarEnEtapa(inp.dataset.etapa, [...ev.target.files])));
+  $$('[data-camara]', app).forEach((b) => b.addEventListener('click', () =>
+    abrirCamara($(`input[data-etapa="${b.dataset.camara}"][capture]`, app), (archivos) => guardarEnEtapa(b.dataset.camara, archivos))));
   app.querySelectorAll('[data-ver]').forEach((a) => a.addEventListener('click', async (ev) => {
     ev.preventDefault();
     verFotoGrande(await urlFoto(a.dataset.ver));
@@ -551,7 +612,7 @@ function editarFactura(u, alTerminar) {
 function vistaNueva() {
   if (!puede('editar')) { app.innerHTML = '<div class="panel vacio">Tu usuario no puede registrar ingresos.</div>'; return; }
   const inicial = estatusOrdenados().find((e) => e.tipo === 'inicio' && e.activo !== false) || estatusOrdenados()[0];
-  app.innerHTML = `<a href="#/" class="tenue">← Taller</a><h1 class="separa">Registrar ingreso</h1>
+  app.innerHTML = `<a href="#/" class="tenue" data-atras>← Regresar</a><h1 class="separa">Registrar ingreso</h1>
     <section class="panel"><h2>1. ¿De qué agencia?</h2>
       <div class="mosaico-agencias" id="fichas">${vivos('agencias').filter((a) => a.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre))
         .map((a) => `<button type="button" class="ficha-agencia" data-ag="${a.id}">${esc(a.nombre)}</button>`).join('')}</div></section>
@@ -638,7 +699,7 @@ function vistaNueva() {
       aviso(navigator.onLine ? 'Ingreso registrado.' : 'Ingreso guardado en el teléfono. Se sube cuando haya internet.', 'ok');
       // La ventana del alta se abre ya en la pantalla de la unidad (al cambiar de pantalla se cierran las ventanas).
       if ($('#enviar-wa').checked) window.addEventListener('hashchange', () => compartirAvance(u, [], [], { alta: true, archivos: reducidas }), { once: true });
-      location.hash = `#/unidad/${u.id}`;
+      irReemplazando(`#/unidad/${u.id}`); // al regresar no vuelve al formulario ya guardado
     } catch (e) { aviso(e.message, 'roja'); delete f.dataset.guardando; $$('button', f).forEach((b) => (b.disabled = false)); }
   });
 }
@@ -676,7 +737,7 @@ function vistaUnidades() {
   app.innerHTML = `<div class="entre"><h1>Unidades</h1><button class="boton chico" data-excel>Descargar Excel</button></div>
     <div class="barra-filtros">
       <input type="search" id="u-buscar" placeholder="Buscar placa, folio, VIN, modelo, cliente…" value="${esc(p.get('q') || '')}">
-      <select id="u-agencia"><option value="">Todas las agencias</option>${opcionesAgencias()}</select>
+      <select id="u-agencia"><option value="">Todas las agencias</option>${opcionesAgencias(p.get('agencia'))}</select>
       <select id="u-estado"><option value="taller">En el taller</option><option value="entregadas">Entregadas</option><option value="archivadas">Archivadas</option><option value="todas">Todas</option></select>
     </div><p class="conteo" id="u-conteo"></p><div class="tabla-caja"><table><thead><tr>
       <th>Folio</th><th>Agencia</th><th>Vehículo</th><th>Placa</th><th>Ingresó</th><th>Estatus</th><th>Pago</th></tr></thead><tbody id="u-filas"></tbody></table></div>`;
@@ -695,9 +756,12 @@ function vistaUnidades() {
       || '<tr><td colspan="7" class="tenue">Sin resultados.</td></tr>';
   };
   $('#u-filas').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = `#/unidad/${tr.dataset.id}`; });
-  $('#u-buscar').addEventListener('input', pintar);
-  $('#u-agencia').addEventListener('change', pintar);
-  $('#u-estado').addEventListener('change', pintar);
+  if (['taller', 'entregadas', 'archivadas', 'todas'].includes(p.get('estado'))) $('#u-estado').value = p.get('estado');
+  // Los filtros quedan en la dirección: al regresar de una unidad se conservan.
+  const recordar = () => ponerEnUrl('#/unidades', { q: $('#u-buscar').value.trim(), agencia: $('#u-agencia').value, estado: $('#u-estado').value === 'taller' ? '' : $('#u-estado').value });
+  $('#u-buscar').addEventListener('input', () => { pintar(); recordar(); });
+  $('#u-agencia').addEventListener('change', () => { pintar(); recordar(); });
+  $('#u-estado').addEventListener('change', () => { pintar(); recordar(); });
   pintar();
   return pintar;
 }

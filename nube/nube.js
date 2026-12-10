@@ -425,11 +425,53 @@ function navegar() {
 }
 // Entrada suave al cambiar de pantalla (solo opacidad/movimiento: no hace más lenta la app; se apaga si el teléfono pide menos movimiento).
 const sinMovimiento = matchMedia('(prefers-reduced-motion: reduce)');
-window.addEventListener('hashchange', () => {
-  window.scrollTo(0, 0);
+// Historial de pantallas: al regresar (botón atrás del teléfono o "← Regresar") se vuelve a la pantalla
+// anterior con sus filtros (van en la dirección) y a la misma altura donde estabas.
+const hashActual = () => location.hash || '#/';
+const pila = JSON.parse(sessionStorage.getItem('pila') || '[]');
+const posiciones = JSON.parse(sessionStorage.getItem('posiciones') || '{}');
+if (pila[pila.length - 1] !== hashActual()) pila.push(hashActual());
+const guardarPila = () => { sessionStorage.setItem('pila', JSON.stringify(pila.slice(-50))); sessionStorage.setItem('posiciones', JSON.stringify(posiciones)); };
+let alturaActual = 0;
+window.addEventListener('scroll', () => { alturaActual = window.scrollY; }, { passive: true });
+let reemplazar = false;
+function irReemplazando(hash) { reemplazar = true; location.replace(hash); }
+// Cambia los filtros en la dirección sin crear otra entrada en el historial.
+function ponerEnUrl(base, params) {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  const h = base + (q ? '?' + q : '');
+  if (h === hashActual()) return;
+  history.replaceState(history.state, '', h);
+  pila[pila.length - 1] = h;
+  guardarPila();
+}
+window.addEventListener('hashchange', (ev) => {
+  posiciones[new URL(ev.oldURL).hash || '#/'] = alturaActual;
+  const nuevo = hashActual();
+  const regreso = !reemplazar && pila.length > 1 && pila[pila.length - 2] === nuevo;
+  if (regreso) pila.pop();
+  else if (reemplazar) pila[pila.length - 1] = nuevo;
+  else pila.push(nuevo);
+  reemplazar = false;
+  guardarPila();
   navegar();
+  window.scrollTo(0, regreso ? posiciones[nuevo] || 0 : 0);
+  alturaActual = window.scrollY;
   if (!sinMovimiento.matches && app.animate) app.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' });
 });
+// "← Regresar": si vienes de otra pantalla de la app, regresa a ella (igual que el botón atrás).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-atras]');
+  if (a && pila.length > 1) { e.preventDefault(); history.back(); }
+});
+// Celular: al abrir el teclado, el campo se acomoda a media pantalla en vez de que todo brinque.
+if (matchMedia('(pointer: coarse)').matches) {
+  document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (!t.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]), textarea')) return;
+    setTimeout(() => { if (document.activeElement === t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
+  });
+}
 // Botones que aparecen en varias pantallas: Excel y subir XML de facturas.
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-excel], [data-xml]');
