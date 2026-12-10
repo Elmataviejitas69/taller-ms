@@ -114,11 +114,12 @@ async function reflejarLocal(tabla, fila) {
 }
 
 // Foto nueva: se guarda en el teléfono y se sube a Drive (por la función) cuando haya internet.
-async function guardarFoto(unidadId, blob, nombre) {
+// etapa: 'ingreso' | 'avance' | 'entrega' (se guarda en fotos.nota para separar las fotos en la pantalla de la unidad).
+async function guardarFoto(unidadId, blob, nombre, etapa = null) {
   const id = crypto.randomUUID();
-  await imagenPoner({ k: 'pend:' + id, id, unidad_id: unidadId, blob, nombre });
+  await imagenPoner({ k: 'pend:' + id, id, unidad_id: unidadId, blob, nombre, nota: etapa });
   await imagenPoner({ k: 'img:' + id, blob });
-  aplicarEnMemoria('fotos', { id, unidad_id: unidadId, archivo: nombre, drive_id: null, borrado: false, creado_en: new Date().toISOString(), _pendiente: true });
+  aplicarEnMemoria('fotos', { id, unidad_id: unidadId, archivo: nombre, drive_id: null, nota: etapa, borrado: false, creado_en: new Date().toISOString(), _pendiente: true });
   estadoSync.pendientes++;
   avisarSync();
   sincronizar();
@@ -241,7 +242,7 @@ async function subirFotos() {
   for (const p of pendientes) {
     const form = new FormData();
     if (p.ticket_id) form.append('ticket_id', p.ticket_id); // foto de un ticket de compra
-    else { form.append('unidad_id', p.unidad_id); form.append('id', p.id); }
+    else { form.append('unidad_id', p.unidad_id); form.append('id', p.id); if (p.nota) form.append('nota', p.nota); }
     form.append('archivo', new File([p.blob], p.nombre || 'foto.jpg', { type: p.blob.type || 'image/jpeg' }));
     let r;
     try {

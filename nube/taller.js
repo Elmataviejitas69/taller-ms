@@ -27,6 +27,45 @@ const estatusDe = (u) => D.estatus.get(u.estatus_id);
 const agenciaDe = (u) => D.agencias.get(u.agencia_id);
 const enTaller = (u) => !u.borrado && !u.archivada && estatusDe(u)?.tipo !== 'entregada';
 const fotosDe = (id) => vivos('fotos').filter((f) => f.unidad_id === id).sort((a, b) => String(a.creado_en).localeCompare(String(b.creado_en)));
+
+// Fotos separadas por etapa (fotos.nota). Las de antes, sin etapa, se acomodan por fecha.
+const ETAPAS_FOTO = [['ingreso', 'Fotos de ingreso'], ['avance', 'Fotos de avance'], ['entrega', 'Fotos de entrega']];
+function etapaDeFoto(x, u) {
+  if (ETAPAS_FOTO.some(([k]) => k === x.nota)) return x.nota;
+  const dia = String(x.creado_en || '').slice(0, 10);
+  if (u?.fecha_entrega && dia && dia >= u.fecha_entrega) return 'entrega';
+  if (!dia || !u?.fecha_ingreso || dia <= u.fecha_ingreso) return 'ingreso';
+  return 'avance';
+}
+
+// Selector para juntar varias fotos antes de guardar: "Tomar foto" se puede tocar una y otra vez
+// (en el celular abre la cámara cada vez) y "Elegir de galería" permite varias de golpe. Cada una se puede quitar.
+function selectorFotos(caja) {
+  const lista = [];
+  caja.innerHTML = `<div class="fila">
+      <label class="boton">📷 Tomar foto<input type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="boton">🖼️ Elegir de galería<input type="file" accept="image/*" multiple hidden></label>
+      <span class="tenue chica" data-cuenta></span></div>
+    <div class="fotos-nuevas"></div>`;
+  const pintar = () => {
+    $('.fotos-nuevas', caja).innerHTML = lista.map((x, i) => `<div class="foto-nueva"><img src="${x.url}" alt="Foto ${i + 1}"><button type="button" data-quitar="${i}" aria-label="Quitar foto">✕</button></div>`).join('');
+    $('[data-cuenta]', caja).textContent = lista.length ? `${lista.length} foto${lista.length === 1 ? '' : 's'}` : 'Puedes tomar varias, una tras otra.';
+  };
+  $$('input', caja).forEach((inp) => inp.addEventListener('change', () => {
+    for (const a of inp.files) lista.push({ archivo: a, url: URL.createObjectURL(a) });
+    inp.value = '';
+    pintar();
+  }));
+  caja.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quitar]');
+    if (!b) return;
+    const [x] = lista.splice(Number(b.dataset.quitar), 1);
+    URL.revokeObjectURL(x.url);
+    pintar();
+  });
+  pintar();
+  return { archivos: () => lista.map((x) => x.archivo) };
+}
 const opcionesAgencias = (sel) => vivos('agencias').filter((a) => a.activa !== false || a.id === sel).sort((a, b) => a.nombre.localeCompare(b.nombre))
   .map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('');
 const opcionesEstatus = (sel) => estatusOrdenados().filter((e) => e.activo !== false || e.id === sel)
@@ -248,10 +287,14 @@ function vistaUnidad(id) {
           ${dato('Cliente', esc(u.cliente))}${dato('Teléfono', esc(u.telefono_cliente))}
           ${dato('Ingresó', fFecha(u.fecha_ingreso))}${dato('Terminada', fFecha(u.fecha_terminacion))}${dato('Entregada', fFecha(u.fecha_entrega))}
           ${dato('Notas / daños', esc(u.notas))}</dl></section>
-        <section class="panel"><div class="entre"><h2>Fotos (${fotos.length})</h2>
-          ${puede('editar') ? '<label class="boton chico">+ Agregar fotos<input type="file" id="i-fotos" accept="image/*" multiple hidden></label>' : ''}</div>
-          ${fotos.length ? `<div class="galeria">${fotos.map((x) => `<a href="#" data-ver="${x.id}"><img data-foto="${x.id}" alt="Foto"></a>`).join('')}</div>` : '<p class="tenue">Sin fotos.</p>'}
-          <p class="tenue chica">Las fotos se guardan privadas en el Drive del taller.</p></section>
+        ${ETAPAS_FOTO.map(([k, titulo]) => {
+          const l = fotos.filter((x) => etapaDeFoto(x, u) === k);
+          return `<section class="panel"><div class="entre"><h2>${titulo} (${l.length})</h2>
+            ${puede('editar') ? `<div class="fila"><label class="boton chico">📷 Tomar<input type="file" data-etapa="${k}" accept="image/*" capture="environment" hidden></label>
+              <label class="boton chico">🖼️ Galería<input type="file" data-etapa="${k}" accept="image/*" multiple hidden></label></div>` : ''}</div>
+            ${l.length ? `<div class="galeria">${l.map((x) => `<a href="#" data-ver="${x.id}"><img data-foto="${x.id}" alt="Foto"></a>`).join('')}</div>` : '<p class="tenue">Sin fotos.</p>'}</section>`;
+        }).join('')}
+        <p class="tenue chica">Las fotos se guardan privadas en el Drive del taller.</p>
       </div>
       <div>
         <section class="panel"><h2>Avances</h2>
@@ -279,17 +322,18 @@ function vistaUnidad(id) {
     aviso(u.archivada ? 'Unidad de regreso en el taller.' : 'Unidad archivada.', 'ok');
     repintar();
   });
-  $('#i-fotos')?.addEventListener('change', async (ev) => {
-    for (const a of ev.target.files) {
-      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg'); } catch (e) { aviso(e.message, 'roja'); }
+  $$('[data-etapa]', app).forEach((inp) => inp.addEventListener('change', async (ev) => {
+    const archivos = [...ev.target.files];
+    if (!archivos.length) return;
+    for (const a of archivos) {
+      try { await guardarFoto(id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', inp.dataset.etapa); } catch (e) { aviso(e.message, 'roja'); }
     }
     aviso(navigator.onLine ? 'Fotos guardadas; subiendo a Drive…' : 'Fotos guardadas en el teléfono. Se suben cuando haya internet.', 'ok');
     repintar();
-  });
+  }));
   app.querySelectorAll('[data-ver]').forEach((a) => a.addEventListener('click', async (ev) => {
     ev.preventDefault();
-    const url = await urlFoto(a.dataset.ver);
-    if (url) abrirModal(`<img src="${url}" alt="Foto" class="foto-grande">`);
+    verFotoGrande(await urlFoto(a.dataset.ver));
   }));
   return repintar;
 }
@@ -525,11 +569,12 @@ function vistaNueva() {
       <label>Fecha de ingreso<input type="date" name="fecha_ingreso" value="${hoyISO()}" required></label>
       <label>Estatus inicial<select name="estatus_id">${opcionesEstatus(inicial?.id)}</select></label>
       <label class="ancho">Daños / notas<textarea name="notas"></textarea></label>
-      <label class="ancho">Fotos<input type="file" name="fotos" accept="image/*" multiple></label>
+      <div class="ancho"><b class="chica">Fotos de ingreso</b><div id="sel-fotos"></div></div>
       <div class="fila fin ancho"><label class="check"><input type="checkbox" id="enviar-wa"> Enviar alta a WhatsApp al guardar</label>
         <button class="boton primario grande">Guardar ingreso</button></div>
     </form>`;
   const f = $('#f-nueva');
+  const selFotos = selectorFotos($('#sel-fotos'));
   $('#enviar-wa').checked = localStorage.getItem('enviar_wa_alta') !== '0';
   $('#enviar-wa').addEventListener('change', (e) => localStorage.setItem('enviar_wa_alta', e.target.checked ? '1' : '0'));
   $('#fichas').addEventListener('click', (e) => {
@@ -577,17 +622,18 @@ function vistaNueva() {
     }
     if (f.dataset.guardando) return; // doble toque: no registrar dos veces
     const repetida = vivos('unidades').find((x) => x.folio === u.folio && x.agencia_id === u.agencia_id && enTaller(x));
-    if (!(await confirmarIngreso(u, f.fotos.files.length, repetida))) return;
+    const archivosFoto = selFotos.archivos();
+    if (!(await confirmarIngreso(u, archivosFoto.length, repetida))) return;
     f.dataset.guardando = '1';
     $$('button', f).forEach((b) => (b.disabled = true));
     try {
       await guardar('unidades', u, 'nuevo');
       await registrarAvance(u, u.estatus_id, u.fecha_ingreso, 'Ingreso');
       const reducidas = [];
-      for (const a of f.fotos.files) {
+      for (const a of archivosFoto) {
         const b = await reducirImagen(a);
         reducidas.push(b);
-        await guardarFoto(u.id, b, a.name.replace(/\.\w+$/, '') + '.jpg');
+        await guardarFoto(u.id, b, a.name.replace(/\.\w+$/, '') + '.jpg', 'ingreso');
       }
       aviso(navigator.onLine ? 'Ingreso registrado.' : 'Ingreso guardado en el teléfono. Se sube cuando haya internet.', 'ok');
       // La ventana del alta se abre ya en la pantalla de la unidad (al cambiar de pantalla se cierran las ventanas).

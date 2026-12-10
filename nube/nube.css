@@ -69,6 +69,17 @@ input.falta { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220, 
 .foto-ticket-previa { display: block; max-height: 160px; margin-top: .5rem; border-radius: 8px; }
 .foto-ticket-previa[hidden] { display: none; }
 .foto-ticket-previa { cursor: zoom-in; }
+/* Fotos juntadas antes de guardar (alta de unidad) */
+.fotos-nuevas { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .4rem; margin-top: .5rem; }
+.foto-nueva { position: relative; }
+.foto-nueva img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde); }
+.foto-nueva button { position: absolute; top: .2rem; right: .2rem; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(15, 23, 42, .75); color: #fff; font-size: .9rem; cursor: pointer; }
+/* Celular: que no se acerque solo. Con letra menor a 16px el teléfono hace zoom al tocar un campo,
+   y el doble toque también acercaba la pantalla. */
+html { touch-action: manipulation; }
+@media (max-width: 860px) {
+  input, select, textarea, .filtros .buscar input, .lista-piezas li select, .lista-xml select { font-size: 16px; }
+}
 /* Visor de foto a pantalla completa */
 #visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); }
 #visor[open] { display: flex; flex-direction: column; }

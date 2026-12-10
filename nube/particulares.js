@@ -133,13 +133,14 @@ function vistaOrden(id) {
       ${nueva ? `<section class="panel" id="o-sec-reg" ${d.tipo === 'registro' ? '' : 'hidden'}><h2>6. Ingreso al taller</h2>
         <div class="rejilla"><label>Estatus de ingreso<select name="estatus_id">${opcionesEstatus(estInicial?.id)}</select></label>
           <label class="ancho">¿Con qué daños ingresa? (historial)<textarea name="comentario" placeholder="Ej. Golpe en costado derecho"></textarea></label>
-          <label class="ancho">Fotos<input type="file" id="o-fotos" accept="image/*" multiple></label></div></section>` : ''}
+          <div class="ancho"><b class="chica">Fotos de ingreso</b><div id="o-fotos"></div></div></div></section>` : ''}
       ${editable ? `<div class="fila fin barra-guardar"><a class="boton" href="#/particulares">Cancelar</a>
         <button class="boton" type="submit" data-solo="1">Guardar</button>
         <button class="boton primario grande" type="submit">Guardar y enviar PDF</button></div>` : ''}
     </form>`;
 
   const form = $('#form-orden');
+  const selFotos = $('#o-fotos') ? selectorFotos($('#o-fotos')) : null;
   // tipo
   $$('input[name="tipo"]', form).forEach((r) => r.addEventListener('change', () => {
     $$('input[name="tipo"]', form).forEach((x) => x.closest('.chip').classList.toggle('activo', x.checked));
@@ -222,7 +223,7 @@ function vistaOrden(id) {
       if (nueva) {
         oid = crypto.randomUUID();
         let unidadId = null;
-        if (fila.tipo === 'registro') unidadId = await crearUnidadParticular(fila, f.estatus_id, f.comentario, $('#o-fotos')?.files);
+        if (fila.tipo === 'registro') unidadId = await crearUnidadParticular(fila, f.estatus_id, f.comentario, selFotos?.archivos());
         await guardar('ordenes', { id: oid, ...fila, unidad_id: unidadId, borrado: false }, 'nuevo');
       } else {
         const c = cambiosOrden(o, fila);
@@ -267,7 +268,7 @@ async function crearUnidadParticular(o, estatusId, comentario, fotos) {
   };
   await guardar('unidades', u, 'nuevo');
   await registrarAvance(u, u.estatus_id, u.fecha_ingreso, comentario || 'Ingreso — orden particular');
-  for (const a of fotos || []) await guardarFoto(u.id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg');
+  for (const a of fotos || []) await guardarFoto(u.id, await reducirImagen(a), a.name.replace(/\.\w+$/, '') + '.jpg', 'ingreso');
   return u.id;
 }
 
